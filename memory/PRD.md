@@ -1749,3 +1749,10 @@ Pending fix round 2 (verified in preview):
 - Bug: adding one LION Ticket lit up the card next to it as well. `played` was computed with `t.legs.some(playedPick(...))`, so any OTHER card sharing a single pick for the same match (a single-match ticket vs the cross-match accumulator) turned green and its button switched to "Played - add anyway".
 - Fix: a draft ticket now records `lionId` (the card it came from) and the card's selected look + confirm dialog use that EXACT identity (`added`). The "already played" hint stays, greyed and informational, only when EVERY leg of the ticket was already played.
 - Also made the per-leg `data-testid`s unique (`lt-leg/stake/odds-<matchId:pick>`) — two legs sharing a pick code used to produce duplicate ids.
+
+## 2026-12-01 — Cup ties: division level now beats raw stats
+- Problem: a domestic cup has no standings, so its 2-3 ties were treated as a season. A second-division club with a perfect cup record came out as FAVOURITE against a top-flight side (worked example: 30% home / 47% away before, 46% / 30% after).
+- `apifootball.CUP_TIER_SLUGS` lists each country's divisions per cup (FA Cup/EFL Cup -> epl, championship; Greek Cup -> superleague; etc.) plus `CUP_SLUG_BY_LEAGUE_ID`, `DOMESTIC_CUP_LEAGUE_IDS` and `TIER_FACTOR = 0.6`.
+- `live_values`: for a cup fixture both clubs are now looked up in their own LEAGUE standings (`_league_stats`) — so a same-division tie such as Olympiacos vs Panathinaikos is judged on the league season — and `_tier_adjust` takes 40% off the attack per division below the opponent, adds the same to what it concedes and pulls form back towards average. A club from a division we do not cover starts from the league average instead of parity (0.72 scored / 1.83 conceded one tier down).
+- `specific_bets._stats_for`: in a domestic cup, team statistics come from the club's own league (so Specific Bets, which calibrates off the match model, matches the corrected picture). `matches._refine_prediction` no longer re-inflates a cup prediction with the home/away split of 2-3 ties.
+- Tests: `backend/tests/test_cup_tiers.py` (+ handicap suite) — 12 passed.

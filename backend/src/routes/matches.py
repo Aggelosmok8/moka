@@ -297,6 +297,11 @@ async def _refine_prediction(m: dict, value: dict):
     import apifootball as af
     c = af.CATALOG.get(m.get("leagueId")) or {}
     lid = c.get("league_id")
+    # In a domestic cup the home/away split of 2-3 ties is noise, and the level
+    # gap between divisions is already priced into the match stats — do not let
+    # a cup run re-inflate the expected goals.
+    if lid in af.DOMESTIC_CUP_LEAGUE_IDS:
+        lid = None
     home_mult = away_mult = 1.0
     signals = {}
     if lid:

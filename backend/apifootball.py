@@ -176,6 +176,31 @@ CATALOG = {
     "euroleague":   {"name": "EuroLeague",               "sport": "basketball", "league_id": 120},
 }
 
+# --- Domestic cups -----------------------------------------------------------
+# A cup tie is a 2-3 game sample and it mixes divisions, so a second-division
+# club with a perfect cup record looked like a Super League side to the model.
+# For every domestic cup we keep the country's divisions, best first, so a club
+# can be priced on its own LEAGUE numbers and its division can be identified.
+CUP_TIER_SLUGS = {
+    "facup":         ["epl", "championship"],
+    "eflcup":        ["epl", "championship"],
+    "copadelrey":    ["laliga"],
+    "coppaitalia":   ["seriea"],
+    "dfbpokal":      ["bundesliga"],
+    "coupedefrance": ["ligue1"],
+    "greekcup":      ["superleague"],
+    "portugalcup":   ["primeira"],
+    "knvbbeker":     ["eredivisie"],
+    "scottishcup":   ["scotland"],
+    "danishcup":     ["denmark"],
+}
+CUP_SLUG_BY_LEAGUE_ID = {CATALOG[s]["league_id"]: s for s in CUP_TIER_SLUGS}
+DOMESTIC_CUP_LEAGUE_IDS = set(CUP_SLUG_BY_LEAGUE_ID)
+# Each division below the opponent costs 40% of the attack (and the same factor
+# is applied the other way to the goals it concedes): scoring against a lower
+# division is not the same as scoring in your own.
+TIER_FACTOR = 0.6
+
 SUPPORTED_FOOTBALL_LEAGUE_IDS = {
     c["league_id"] for c in CATALOG.values() if c["sport"] == "football"
 }

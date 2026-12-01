@@ -131,6 +131,19 @@ async def _stats(team_id, league_id, season) -> Optional[dict]:
     return out
 
 
+async def _stats_for(team_id, league_id, season) -> Optional[dict]:
+    """Season stats for a team in THIS competition — except in a domestic cup,
+    where 2-3 ties say nothing: there we use the club's own league numbers
+    (which also means two clubs of the same division, e.g. Olympiacos vs
+    Panathinaikos in the Greek Cup, are judged on their league season)."""
+    if league_id in af.DOMESTIC_CUP_LEAGUE_IDS:
+        for slug in af.CUP_TIER_SLUGS.get(af.CUP_SLUG_BY_LEAGUE_ID.get(league_id), []):
+            st = await _stats(team_id, af.CATALOG[slug]["league_id"], season)
+            if st and (st.get("played") or 0) > 0:
+                return st
+    return await _stats(team_id, league_id, season)
+
+
 async def _fixture_stats(team_id, last: int = 3) -> Optional[dict]:
     """Per-match averages from the last few finished fixtures.
 
@@ -332,8 +345,8 @@ async def build(fixture_id: str, h2h_odds: Optional[dict] = None,
     fx = await _fixture(fixture_id)
     if not fx or not fx.get("home_id"):
         return {"available": False, "reason": "Fixture data unavailable"}
-    hs = await _stats(fx["home_id"], fx["league_id"], fx["season"])
-    as_ = await _stats(fx["away_id"], fx["league_id"], fx["season"])
+    hs = await _stats_for(fx["home_id"], fx["league_id"], fx["season"])
+    as_ = await _stats_for(fx["away_id"], fx["league_id"], fx["season"])
     national = fx.get("league_id") in af.NATION_LEAGUE_IDS
     neutral = fx.get("league_id") in af.NEUTRAL_LEAGUE_IDS
     if national:
