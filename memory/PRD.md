@@ -1756,3 +1756,8 @@ Pending fix round 2 (verified in preview):
 - `live_values`: for a cup fixture both clubs are now looked up in their own LEAGUE standings (`_league_stats`) — so a same-division tie such as Olympiacos vs Panathinaikos is judged on the league season — and `_tier_adjust` takes 40% off the attack per division below the opponent, adds the same to what it concedes and pulls form back towards average. A club from a division we do not cover starts from the league average instead of parity (0.72 scored / 1.83 conceded one tier down).
 - `specific_bets._stats_for`: in a domestic cup, team statistics come from the club's own league (so Specific Bets, which calibrates off the match model, matches the corrected picture). `matches._refine_prediction` no longer re-inflates a cup prediction with the home/away split of 2-3 ties.
 - Tests: `backend/tests/test_cup_tiers.py` (+ handicap suite) — 12 passed.
+
+## 2026-12-01 — Three new leagues: Brazil, Argentina, Saudi Arabia
+- Added `brasileirao` (Brasileirao Serie A, API-Football league 71), `argentina` (Liga Profesional, 128) and `saudi` (Saudi Pro League, 307) everywhere: `apifootball.CATALOG`, `live_values.LIVE_LEAGUES` (so they are built with odds + value picks and feed the domestic stats index), `core.entitlements.LEAGUE_CATALOG`, the frontend mirror `lib/sportsCatalog.js` and the mock fallback teams/names. Free tier, like every other league.
+- `season_for()` now honours a `calendar` flag: Brazil and Argentina run Jan-Dec, so their season is the calendar year instead of the European Aug-May label.
+- Verified in preview: /api/leagues returns all three, Sports page reads "45 leagues available" and the Leagues page lists them with crests (0 value matches until the next production build fetches their fixtures).

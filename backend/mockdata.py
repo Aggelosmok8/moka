@@ -45,6 +45,15 @@ TEAMS = {
                 "Viborg", "Randers", "Lyngby", "OB Odense", "Hvidovre", "Vejle"],
     "scotland": ["Celtic", "Rangers", "Hearts", "Kilmarnock", "St Mirren", "Hibernian",
                  "Dundee", "Motherwell", "Aberdeen", "St Johnstone", "Ross County", "Livingston"],
+    "brasileirao": ["Flamengo", "Palmeiras", "Botafogo", "Sao Paulo", "Corinthians", "Fluminense",
+                    "Internacional", "Gremio", "Atletico Mineiro", "Cruzeiro", "Bahia", "Fortaleza",
+                    "Vasco da Gama", "Santos", "Bragantino", "Juventude", "Vitoria", "Mirassol"],
+    "argentina": ["River Plate", "Boca Juniors", "Racing Club", "Independiente", "San Lorenzo",
+                  "Velez Sarsfield", "Estudiantes", "Talleres", "Rosario Central", "Newells Old Boys",
+                  "Lanus", "Argentinos Juniors", "Huracan", "Defensa y Justicia", "Godoy Cruz", "Banfield"],
+    "saudi": ["Al Nassr", "Al Hilal", "Al Ittihad", "Al Ahli", "Al Qadsiah", "Al Shabab",
+              "Al Taawoun", "Al Ettifaq", "Al Fateh", "Al Khaleej", "Al Riyadh", "Damac",
+              "Al Fayha", "Al Okhdood", "Al Hazem", "Al Wehda"],
     # Basketball
     "nba": ["Boston Celtics", "Denver Nuggets", "Oklahoma City Thunder", "Minnesota Timberwolves",
             "Milwaukee Bucks", "Los Angeles Clippers", "Dallas Mavericks", "Phoenix Suns",
@@ -63,6 +72,8 @@ LEAGUE_NAMES = {
     "bundesliga": "Bundesliga (Germany)", "ligue1": "Ligue 1 (France)", "eredivisie": "Eredivisie (Netherlands)",
     "primeira": "Primeira Liga (Portugal)", "championship": "Championship (England)",
     "superleague": "Super League 1 (Greece)", "denmark": "Superliga (Denmark)", "scotland": "Premiership (Scotland)",
+    "brasileirao": "Brasileirão Série A (Brazil)", "argentina": "Liga Profesional (Argentina)",
+    "saudi": "Saudi Pro League",
     "nba": "NBA (USA)", "euroleague": "EuroLeague",
 }
 

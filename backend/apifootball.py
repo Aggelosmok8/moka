@@ -137,6 +137,11 @@ CATALOG = {
     "superleague":  {"name": "Super League 1 (Greece)",  "sport": "football", "league_id": 197},
     "denmark":      {"name": "Superliga (Denmark)",      "sport": "football", "league_id": 119},
     "scotland":     {"name": "Premiership (Scotland)",   "sport": "football", "league_id": 179},
+    "saudi":        {"name": "Saudi Pro League",         "sport": "football", "league_id": 307},
+    # South America runs Jan-Dec, so the season is the calendar year, not the
+    # European Aug-May label.
+    "brasileirao":  {"name": "Brasileirão Série A (Brazil)", "sport": "football", "league_id": 71, "calendar": True},
+    "argentina":    {"name": "Liga Profesional (Argentina)", "sport": "football", "league_id": 128, "calendar": True},
     "ucl":          {"name": "UEFA Champions League",    "sport": "football", "league_id": 2},
     "uel":          {"name": "UEFA Europa League",       "sport": "football", "league_id": 3},
     "uecl":         {"name": "UEFA Conference League",   "sport": "football", "league_id": 848},
@@ -213,6 +218,8 @@ NEUTRAL_LEAGUE_IDS = {c["league_id"] for c in CATALOG.values() if c.get("neutral
 def season_for(slug: str) -> int:
     """Tournament year for national competitions, club season otherwise."""
     c = CATALOG.get(slug) or {}
+    if c.get("calendar"):          # Brazil / Argentina: season == calendar year
+        return _dt.datetime.now(_dt.timezone.utc).year
     return c.get("season") or (BASKETBALL_SEASON if c.get("sport") == "basketball" else FOOTBALL_SEASON)
 
 

@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 LIVE_LEAGUES = [
     "epl", "laliga", "seriea", "bundesliga", "ligue1",
     "eredivisie", "primeira", "championship", "superleague",
-    "denmark", "scotland", "ucl", "uel", "uecl",
+    "denmark", "scotland", "brasileirao", "argentina", "saudi", "ucl", "uel", "uecl",
     "facup", "eflcup", "copadelrey", "coppaitalia", "dfbpokal", "coupedefrance", "greekcup",
     "portugalcup", "knvbbeker", "scottishcup", "danishcup",
     # National teams — idle tournaments cost one cached fixtures call per 6h.
