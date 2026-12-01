@@ -137,6 +137,11 @@ CATALOG = {
     "superleague":  {"name": "Super League 1 (Greece)",  "sport": "football", "league_id": 197},
     "denmark":      {"name": "Superliga (Denmark)",      "sport": "football", "league_id": 119},
     "scotland":     {"name": "Premiership (Scotland)",   "sport": "football", "league_id": 179},
+    "saudi":        {"name": "Saudi Pro League",         "sport": "football", "league_id": 307},
+    # South America runs Jan-Dec, so the season is the calendar year, not the
+    # European Aug-May label.
+    "brasileirao":  {"name": "Brasileirão Série A (Brazil)", "sport": "football", "league_id": 71, "calendar": True},
+    "argentina":    {"name": "Liga Profesional (Argentina)", "sport": "football", "league_id": 128, "calendar": True},
     "ucl":          {"name": "UEFA Champions League",    "sport": "football", "league_id": 2},
     "uel":          {"name": "UEFA Europa League",       "sport": "football", "league_id": 3},
     "uecl":         {"name": "UEFA Conference League",   "sport": "football", "league_id": 848},
@@ -176,6 +181,31 @@ CATALOG = {
     "euroleague":   {"name": "EuroLeague",               "sport": "basketball", "league_id": 120},
 }
 
+# --- Domestic cups -----------------------------------------------------------
+# A cup tie is a 2-3 game sample and it mixes divisions, so a second-division
+# club with a perfect cup record looked like a Super League side to the model.
+# For every domestic cup we keep the country's divisions, best first, so a club
+# can be priced on its own LEAGUE numbers and its division can be identified.
+CUP_TIER_SLUGS = {
+    "facup":         ["epl", "championship"],
+    "eflcup":        ["epl", "championship"],
+    "copadelrey":    ["laliga"],
+    "coppaitalia":   ["seriea"],
+    "dfbpokal":      ["bundesliga"],
+    "coupedefrance": ["ligue1"],
+    "greekcup":      ["superleague"],
+    "portugalcup":   ["primeira"],
+    "knvbbeker":     ["eredivisie"],
+    "scottishcup":   ["scotland"],
+    "danishcup":     ["denmark"],
+}
+CUP_SLUG_BY_LEAGUE_ID = {CATALOG[s]["league_id"]: s for s in CUP_TIER_SLUGS}
+DOMESTIC_CUP_LEAGUE_IDS = set(CUP_SLUG_BY_LEAGUE_ID)
+# Each division below the opponent costs 40% of the attack (and the same factor
+# is applied the other way to the goals it concedes): scoring against a lower
+# division is not the same as scoring in your own.
+TIER_FACTOR = 0.6
+
 SUPPORTED_FOOTBALL_LEAGUE_IDS = {
     c["league_id"] for c in CATALOG.values() if c["sport"] == "football"
 }
@@ -188,6 +218,8 @@ NEUTRAL_LEAGUE_IDS = {c["league_id"] for c in CATALOG.values() if c.get("neutral
 def season_for(slug: str) -> int:
     """Tournament year for national competitions, club season otherwise."""
     c = CATALOG.get(slug) or {}
+    if c.get("calendar"):          # Brazil / Argentina: season == calendar year
+        return _dt.datetime.now(_dt.timezone.utc).year
     return c.get("season") or (BASKETBALL_SEASON if c.get("sport") == "basketball" else FOOTBALL_SEASON)
 
 

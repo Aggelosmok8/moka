@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 LIVE_LEAGUES = [
     "epl", "laliga", "seriea", "bundesliga", "ligue1",
     "eredivisie", "primeira", "championship", "superleague",
-    "denmark", "scotland", "ucl", "uel", "uecl",
+    "denmark", "scotland", "brasileirao", "argentina", "saudi", "ucl", "uel", "uecl",
     "facup", "eflcup", "copadelrey", "coppaitalia", "dfbpokal", "coupedefrance", "greekcup",
     "portugalcup", "knvbbeker", "scottishcup", "danishcup",
     # National teams — idle tournaments cost one cached fixtures call per 6h.
@@ -167,6 +167,37 @@ def _lookup(idx: dict, name: str):
     return None
 
 
+def _league_stats(tier_idx: list, name: str, cup_st):
+    """A cup club's own league numbers + which division it plays in (0 = top).
+    A club we do not cover at all is treated as one division below the lowest
+    one we do."""
+    for i, idx in enumerate(tier_idx):
+        st = _lookup(idx, name)
+        if st:
+            return st, i
+    return cup_st, len(tier_idx)
+
+
+def _tier_adjust(st: dict, steps: int) -> dict:
+    """`steps` = how many divisions this side is BELOW its opponent. Each step
+    takes 40% off its attack, adds the same to what it concedes and pulls its
+    form back towards average — a perfect record two divisions down must not
+    make the model favour it."""
+    if steps <= 0:
+        return st
+    f = af.TIER_FACTOR ** min(steps, 3)
+    # A club from a division we do not cover has no stats at all: start from the
+    # league average instead of leaving it on a par with a top-flight side.
+    out = dict(st or {"goalsPerGame": 1.2, "concededPerGame": 1.1, "formNum": 5.0})
+    out["goalsPerGame"] = round((out.get("goalsPerGame") or 1.2) * f, 2)
+    out["concededPerGame"] = round((out.get("concededPerGame") or 1.1) / f, 2)
+    fn = out.get("formNum")
+    fn = _form_num(out.get("form")) if fn is None else fn
+    out["formNum"] = round(5 + (fn - 5) * f, 1)
+    out["tierSteps"] = min(steps, 3)
+    return out
+
+
 async def _nation_stats(st):
     """National teams play 6-10 games a cycle, so the group table is a thin
     sample. Replace it with the opponent- and recency-weighted record of the
@@ -193,6 +224,9 @@ async def _build_one_league(slug: str) -> list:
 
     idx = await _stats_index(slug)
     dom_idx = await _domestic_index() if slug in EURO_SLUGS else None
+    # Domestic cup: the standings of each division in that country (cached), so
+    # both clubs are priced on their league form and the gap in level is known.
+    tier_idx = [await _stats_index(s) for s in af.CUP_TIER_SLUGS.get(slug, [])]
 
     try:
         fixtures = await af.upcoming_fixtures_raw(slug, MAX_PER_LEAGUE * 2)
@@ -243,6 +277,13 @@ async def _build_one_league(slug: str) -> list:
         if dom_idx is not None:
             hs = _blend_stats(_lookup(dom_idx, home), hs)
             as_ = _blend_stats(_lookup(dom_idx, away), as_)
+        if tier_idx:
+            hs, h_tier = _league_stats(tier_idx, home, hs)
+            as_, a_tier = _league_stats(tier_idx, away, as_)
+            # Same division (e.g. Olympiacos - Panathinaikos in the Greek Cup):
+            # nothing is scaled, both sides simply use their league numbers.
+            hs = _tier_adjust(hs, h_tier - a_tier)
+            as_ = _tier_adjust(as_, a_tier - h_tier)
         league_matches.append({
             "id": f"live_af_{f['id']}",
             "leagueId": lid,
