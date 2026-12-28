@@ -11,7 +11,8 @@ const PRO_FEATURES = [
   "LION Tickets — ready-built tickets at the best available odds",
   "Full tickets history, stats and performance graph (no 10-ticket cap)",
   "Full player statistics, team statistics and unlimited team compare",
-  "News, watchlist and real-time updates",
+  "Specific Bets board — every market with the matches most likely to land it",
+  "News, saved matches and real-time updates",
 ];
 
 const FREE_FEATURES = [
@@ -20,7 +21,7 @@ const FREE_FEATURES = [
   "One Specific Bets category: Both Teams To Score",
   "All player statistics, team statistics and team compare",
   "Up to 10 tickets kept in history, stats and graph",
-  "Watchlist — save matches for later",
+  "Save matches for later (they get their own section)",
   "Football news",
 ];
 

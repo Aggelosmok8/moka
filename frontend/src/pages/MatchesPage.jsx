@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Lock, Search, X, CalendarDays } from "lucide-react";
+import { Lock, Search, X, CalendarDays, Bookmark } from "lucide-react";
 import Header from "../components/Header";
 import { fetchValueMatches, fetchMatchById } from "../lib/catalogApi";
 import { adaptValueMatches, adaptValue } from "../lib/valueEngine";
@@ -8,6 +8,7 @@ import ValueCard from "../components/ValueCard";
 import { UpgradeButton } from "../components/Gating";
 import { useEntitlements } from "../hooks/useEntitlements";
 import { useLiveScores } from "../contexts/LiveScoresContext";
+import { useChart } from "../contexts/ChartContext";
 import { LEAGUE_CATALOG } from "../lib/sportsCatalog";
 
 const VIEWS = {
@@ -55,6 +56,8 @@ export default function MatchesPage() {
   const [fSport, setFSport] = useState(params.get("sport") || "");
   const [liveMode, setLiveMode] = useState(params.get("live") === "1");
   const { list: liveList } = useLiveScores();
+  const { items: saved } = useChart();
+  const [savedMode, setSavedMode] = useState(params.get("saved") === "1");
 
   // Keep the URL in sync with the active filters (replace = no history spam).
   useEffect(() => {
@@ -65,11 +68,12 @@ export default function MatchesPage() {
     if (fTeam) next.set("team", fTeam);
     if (fDate) next.set("date", fDate);
     if (liveMode) next.set("live", "1");
+    if (savedMode) next.set("saved", "1");
     setParams(next, { replace: true });
     // Remember the filtered URL while we are still on this page (not on unmount —
     // by then the router has already switched the URL to the analysis page).
     sessionStorage.setItem("matches_return", `/matches?${next.toString()}`);
-  }, [view, fSport, fLeague, fTeam, fDate, liveMode, setParams]);
+  }, [view, fSport, fLeague, fTeam, fDate, liveMode, savedMode, setParams]);
 
   useEffect(() => {
     let active = true;
@@ -169,11 +173,25 @@ export default function MatchesPage() {
 
   // A match in play belongs in the "Live now" section only, never twice.
   const liveIds = useMemo(() => new Set(liveFiltered.map((m) => m.id)), [liveFiltered]);
+
+  // Saved matches keep their own section (right after Live) and obey the same
+  // filters. A live one shows its live panel there; a finished one is pruned by
+  // the store itself, so it disappears on its own.
+  const savedVisible = useMemo(() => saved.filter((e) => {
+    const m = e?.match;
+    if (!m?.id) return false;
+    if (fSport && (m.sport || "football") !== fSport) return false;
+    if (fLeague && m.leagueName !== fLeague) return false;
+    if (fTeam && !`${m.home?.name || ""} ${m.away?.name || ""}`.toLowerCase().includes(fTeam.toLowerCase())) return false;
+    if (fDate && (m.commence_time || "").slice(0, 10) !== fDate) return false;
+    return true;
+  }), [saved, fSport, fLeague, fTeam, fDate]);
   const upcoming = useMemo(() => filtered.filter((e) => !liveIds.has(e.match.id)), [filtered, liveIds]);
 
   // Free accounts see every match: the Pro-only competitions are already served
   // as teasers by the API, so there is nothing left to cap here.
-  const visible = upcoming;
+  const savedIds = useMemo(() => new Set(savedVisible.map((e) => e.match.id)), [savedVisible]);
+  const visible = useMemo(() => upcoming.filter((e) => !savedIds.has(e.match.id)), [upcoming, savedIds]);
   const hasTeasers = !isPro && upcoming.some((e) => e.locked);
   const busy = loading || entLoading;
 
@@ -182,22 +200,31 @@ export default function MatchesPage() {
       <Header />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex items-center gap-2 mb-5 flex-wrap">
-          <Chip to="/matches?view=strong" active={view === "strong" && !liveMode} onClick={() => setLiveMode(false)}>🟢 Strong</Chip>
-          <Chip to="/matches?view=watching" active={view === "watching" && !liveMode} onClick={() => setLiveMode(false)}>🟡 Worth Watching</Chip>
-          <Chip to="/matches?view=all" active={view === "all" && !liveMode} onClick={() => setLiveMode(false)}>All Matches</Chip>
+          <Chip to="/matches?view=strong" active={view === "strong" && !liveMode} onClick={() => { setLiveMode(false); setSavedMode(false); }}>🟢 Strong</Chip>
+          <Chip to="/matches?view=watching" active={view === "watching" && !liveMode} onClick={() => { setLiveMode(false); setSavedMode(false); }}>🟡 Worth Watching</Chip>
+          <Chip to="/matches?view=all" active={view === "all" && !liveMode} onClick={() => { setLiveMode(false); setSavedMode(false); }}>All Matches</Chip>
           <button
             type="button"
-            onClick={() => setLiveMode((v) => !v)}
+            onClick={() => { setSavedMode(false); setLiveMode((v) => !v); }}
             data-testid="chip-live"
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold transition-colors ${liveMode ? "bg-red-500 text-white" : "bg-white/5 text-zinc-300 hover:bg-white/10"}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${liveMode ? "" : "animate-pulse"}`} style={{ background: liveMode ? "#fff" : "#ef4444" }} />
             Live{(() => { const n = liveList.filter((m) => m.supported).length; return n ? ` (${n})` : ""; })()}
           </button>
+          <button
+            type="button"
+            onClick={() => { setLiveMode(false); setSavedMode((v) => !v); }}
+            data-testid="chip-saved"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold transition-colors ${savedMode ? "bg-[#39FF14] text-black" : "bg-white/5 text-zinc-300 hover:bg-white/10"}`}
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            Saved{saved.length ? ` (${saved.length})` : ""}
+          </button>
         </div>
 
-        <h1 className="font-display font-black uppercase tracking-tight text-3xl sm:text-4xl text-white">{liveMode ? "Live Now" : cfg.title}</h1>
-        <p className="text-zinc-400 mt-1 mb-6 text-sm">{liveMode ? "Every match in play right now, across all leagues." : cfg.sub}</p>
+        <h1 className="font-display font-black uppercase tracking-tight text-3xl sm:text-4xl text-white">{liveMode ? "Live Now" : savedMode ? "Saved" : cfg.title}</h1>
+        <p className="text-zinc-400 mt-1 mb-6 text-sm">{liveMode ? "Every match in play right now, across all leagues." : savedMode ? "The matches you saved. They leave this section by themselves once they are over." : cfg.sub}</p>
 
         {!busy && (liveMode ? liveList.length > 0 : entries.length > 0) && (
           <div className="flex flex-wrap items-center gap-2 mb-6" data-testid="matches-filters">
@@ -234,18 +261,34 @@ export default function MatchesPage() {
           </div>
         )}
 
-        {!liveMode && liveFiltered.length > 0 && (
-          <div className="mb-6" data-testid="all-live-section">
-            <div className="text-[11px] font-black uppercase tracking-wider text-red-400 mb-2 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /> Live now ({liveFiltered.length})
+        {!liveMode && !savedMode && savedVisible.length > 0 && (
+          <div className="mb-6" data-testid="saved-section">
+            <div className="text-[11px] font-black uppercase tracking-wider text-[#39FF14] mb-2 flex items-center gap-1.5">
+              <Bookmark className="w-3.5 h-3.5" /> Saved ({saved.length})
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {liveFiltered.map((m) => <LiveValueCard key={m.id} id={m.id} />)}
+              {savedVisible.map((e) => (liveIds.has(e.match.id)
+                ? <LiveValueCard key={e.match.id} id={e.match.id} />
+                : <ValueCard key={e.match.id} entry={e} />))}
             </div>
           </div>
         )}
 
-        {liveMode ? (
+        {savedMode ? (
+          savedVisible.length === 0 ? (
+            <div className="text-center py-16 text-zinc-400" data-testid="saved-empty">
+              {saved.length === 0
+                ? "Nothing saved yet — hit Save on any match panel and it lands here."
+                : "No saved match matches your filters."}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="saved-grid">
+              {savedVisible.map((e) => (liveIds.has(e.match.id)
+                ? <LiveValueCard key={e.match.id} id={e.match.id} />
+                : <ValueCard key={e.match.id} entry={e} />))}
+            </div>
+          )
+        ) : liveMode ? (
           liveFiltered.length === 0 ? (
             <div className="text-center py-16 text-zinc-400" data-testid="live-empty">
               {liveList.filter((m) => m.supported).length === 0 ? "No matches from the major leagues are live right now." : "No live matches match your filters."}
@@ -257,7 +300,7 @@ export default function MatchesPage() {
           )
         ) : busy ? (
           <Skel />
-        ) : upcoming.length === 0 && liveFiltered.length === 0 ? (
+        ) : visible.length === 0 && savedVisible.length === 0 ? (
           <div className="text-center py-16 text-zinc-400" data-testid="matches-empty">
             {hasFilters ? "No matches match your filters." : (notice || "No matches in this category right now.")}
           </div>

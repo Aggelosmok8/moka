@@ -57,9 +57,9 @@ const COPY = {
       },
       {
         icon: Eye,
-        title: "Watchlist",
-        body: "Spotted a match for later? Save it to your watchlist and come back to it when the lineups "
-          + "and the prices are out.",
+        title: "Saved matches",
+        body: "Spotted a match for later? Hit Save on its panel and it gets its own section on the "
+          + "Matches page, until the match is over.",
       },
     ],
     plansTitle: "What each account can see",
@@ -71,7 +71,7 @@ const COPY = {
         "One Specific Bets category: Both Teams To Score",
         "All player statistics, team statistics and team compare",
         "Up to 10 tickets kept in history, stats and graph",
-        "Watchlist and football news",
+        "Saved matches and football news",
       ],
     },
     pro: {
@@ -82,7 +82,7 @@ const COPY = {
         "Best odds proposal on every outcome",
         "LION Tickets — ready-built tickets at the best available odds",
         "Full tickets history, stats and performance graph",
-        "Full player and team statistics, unlimited compare, news, watchlist",
+        "Full player and team statistics, unlimited compare, news, saved matches",
       ],
     },
     responsibleTitle: "Play responsibly",
@@ -151,8 +151,8 @@ const COPY = {
       },
       {
         icon: Eye,
-        title: "Watchlist",
-        body: "Είδες έναν αγώνα για αργότερα; Αποθήκευσέ τον στη watchlist και γύρνα όταν βγουν οι "
+        title: "Αποθηκευμένοι αγώνες",
+        body: "Είδες έναν αγώνα για αργότερα; Πάτα Save στο panel του και μπαίνει στο δικό του section στους αγώνες, μέχρι να τελειώσει το ματς. Γύρνα όταν βγουν οι "
           + "συνθέσεις και οι αποδόσεις.",
       },
     ],
@@ -165,7 +165,7 @@ const COPY = {
         "Μία κατηγορία Specific Bets: να σκοράρουν και οι δύο ομάδες",
         "Όλα τα στατιστικά παικτών, ομάδων και σύγκριση ομάδων",
         "Έως 10 δελτία σε ιστορικό, στατιστικά και γράφημα",
-        "Watchlist και ειδήσεις",
+        "Αποθηκευμένοι αγώνες και ειδήσεις",
       ],
     },
     pro: {
@@ -176,7 +176,7 @@ const COPY = {
         "Πρόταση καλύτερης απόδοσης σε κάθε αποτέλεσμα",
         "LION Tickets — έτοιμα δελτία στις καλύτερες διαθέσιμες αποδόσεις",
         "Πλήρες ιστορικό δελτίων, στατιστικά και γράφημα απόδοσης",
-        "Πλήρη στατιστικά παικτών και ομάδων, απεριόριστη σύγκριση, ειδήσεις, watchlist",
+        "Πλήρη στατιστικά παικτών και ομάδων, απεριόριστη σύγκριση, ειδήσεις, αποθηκευμένοι αγώνες",
       ],
     },
     responsibleTitle: "Παίξε υπεύθυνα",

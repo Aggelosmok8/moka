@@ -1761,3 +1761,14 @@ Pending fix round 2 (verified in preview):
 - Added `brasileirao` (Brasileirao Serie A, API-Football league 71), `argentina` (Liga Profesional, 128) and `saudi` (Saudi Pro League, 307) everywhere: `apifootball.CATALOG`, `live_values.LIVE_LEAGUES` (so they are built with odds + value picks and feed the domestic stats index), `core.entitlements.LEAGUE_CATALOG`, the frontend mirror `lib/sportsCatalog.js` and the mock fallback teams/names. Free tier, like every other league.
 - `season_for()` now honours a `calendar` flag: Brazil and Argentina run Jan-Dec, so their season is the calendar year instead of the European Aug-May label.
 - Verified in preview: /api/leagues returns all three, Sports page reads "45 leagues available" and the Leagues page lists them with crests (0 value matches until the next production build fetches their fixtures).
+
+## 2026-12-28 — Watchlist removed -> Saved section; new Specific Bets tab
+### Saved replaces the Watchlist
+- Watchlist is gone as a tab and as a page (`/charts` route + `ChartsPage.jsx` deleted, nav entry replaced). The store (`ChartContext`) stays as the Saved-matches store, now up to 20 matches.
+- `AddToChartButton` is now a **Save** button on the match panel (`data-testid=save-match-<id>`), used by ValueCard and MatchAnalysisPage.
+- Matches page: a **Saved (N)** chip next to **Live (N)** plus a Saved section placed right after Live, rendering the FULL match panel; a saved match that is in play shows its live panel there and a finished one drops out by itself (the store prunes on status/kick-off + 3.5h).
+- Live panels now appear ONLY in the Live section (the old inline "Live now" block on Strong/Worth Watching/All was removed) and in Saved when the match is saved. Saved matches are no longer duplicated in the main grid.
+### Specific Bets tab (new)
+- `GET /api/specific-bets/top` (declared before `/specific-bets/{match_id}`) -> `backend/specific_bets_top.py`: 13 market panels (BTTS, Over/Under 1.5-3.5, team to score, double chance, result), each with the top 10 matches most likely to land it, their LION probability, the best real price from the cached Greek-book snapshots and the bookmaker. Reads the cached match + odds snapshots only — NO extra provider call — and is cached 20 min. Free accounts get 3 panels x 3 rows (`limit_free`), Pro gets everything.
+- Frontend `pages/SpecificBetsTopPage.jsx` at `/specific-bets`, nav item "Specific Bets"; each row links to the per-match Specific Bets page and the green BET button opens the bookmaker.
+- Verified in preview with screenshots: 13 panels x 10 rows with prices, Saved (2) chip + section, no live panels outside Live, no Watchlist anywhere.

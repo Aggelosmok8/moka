@@ -513,6 +513,19 @@ async def match_odds(match_id: str, user=Depends(current_user_optional)):
     }
 
 
+@api_router.get("/specific-bets/top")
+async def specific_bets_top(user=Depends(current_user_optional)):
+    """Every market as its own table, with the matches most likely to land it.
+    Reads the cached match + odds snapshots only — no provider call.
+    Declared BEFORE /specific-bets/{match_id} so "top" is not read as an id."""
+    import entitlements as ent
+    import specific_bets_top as sbt
+
+    out = await sbt.build()
+    return out if ent.is_pro(user) else sbt.limit_free(out)
+
+
+
 @api_router.get("/specific-bets/{match_id}")
 async def specific_bets(match_id: str, user=Depends(current_user_optional)):
     """Specific Bets payload — separate deterministic engine, cached 30 min."""

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useCallback, useEffect, useState } fr
 import { useAuth } from "./AuthContext";
 
 const KEY = "moka_chart_matches";
-const MAX = 6;
+const MAX = 20;
 const Ctx = createContext(null);
 
 function load() {
@@ -46,8 +46,9 @@ export function ChartProvider({ children }) {
   const clear = useCallback(() => save([]), []);
   const has = useCallback((id) => items.some((e) => e.match.id === id), [items]);
 
-  // A watchlist is for matches you still want to watch: once a fixture is over
-  // it drops out by itself (no API call — the kick-off time is enough).
+  // Saved matches are matches you still want to follow: once a fixture is over
+  // it drops out of the Saved section by itself (no API call — the kick-off
+  // time is enough).
   useEffect(() => {
     const isOver = (e) => {
       const st = String(e?.match?.status || "").toLowerCase();
@@ -70,14 +71,14 @@ export function ChartProvider({ children }) {
 
   // --- Backend sync readiness ---------------------------------------------
   // Guests use localStorage (above). When a logged-in user is present, this is
-  // the single extension point to persist the watchlist server-side. The backend
+  // the single extension point to persist the saved matches server-side. The backend
   // endpoint is intentionally not added yet (no backend changes in this task);
   // wiring it later only requires filling in these two calls — no UI changes.
   const { user } = useAuth() || {};
   useEffect(() => {
     if (!user) return;
-    // TODO(sync): GET /api/me/watchlist -> merge with local, then on each
-    // add/remove POST/DELETE /api/me/watchlist. Until then localStorage is the
+    // TODO(sync): GET /api/me/saved -> merge with local, then on each
+    // add/remove POST/DELETE /api/me/saved. Until then localStorage is the
     // source of truth so the feature works identically for guests and users.
   }, [user]);
 
