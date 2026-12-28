@@ -8,6 +8,9 @@ export const fetchValueMatches = (opts = {}) =>
   // leash than the 30s default: a timeout here leaves the page with no matches.
   api.get(`/value-matches${opts.limit ? `?limit=${opts.limit}` : ""}`, { timeout: 90000 }).then((r) => r.data);
 export const fetchMatches = () => api.get("/matches").then((r) => r.data);
+// Specific Bets board: every market with the matches most likely to land it.
+export const fetchTopSpecificBets = () =>
+  api.get("/specific-bets/top", { timeout: 90000 }).then((r) => r.data);
 export const fetchMatchById = (id) => api.get(`/matches/${id}`).then((r) => r.data);
 export const fetchLive = () => api.get(`/live`).then((r) => r.data.matches || []);
 export const fetchResults = (ids, detail) =>

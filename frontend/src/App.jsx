@@ -21,7 +21,6 @@ import LeaguesPage from "./pages/LeaguesPage";
 import OddsComparisonPage from "./pages/OddsComparisonPage";
 import MatchAnalysisPage from "./pages/MatchAnalysisPage";
 import AccountPage from "./pages/AccountPage";
-import ChartsPage from "./pages/ChartsPage";
 import TeamsPage from "./pages/TeamsPage";
 import PortfolioPage from "./pages/PortfolioPage";
 import SportsPage from "./pages/SportsPage";
@@ -30,6 +29,7 @@ import NewsPage from "./pages/NewsPage";
 import ComparePage from "./pages/ComparePage";
 import SignInPage from "./pages/SignInPage";
 import SpecificBetsPage from "./pages/SpecificBetsPage";
+import SpecificBetsTopPage from "./pages/SpecificBetsTopPage";
 import LionTicketsPage from "./pages/LionTicketsPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import SlipFab from "./components/SlipFab";
@@ -73,7 +73,6 @@ function AppRouter() {
       <Route path="/leagues" element={<Gated element={<LeaguesPage />} />} />
       <Route path="/leagues/:slug" element={<Gated element={<LeagueDetailPage />} />} />
       <Route path="/odds" element={<Navigate to="/matches" replace />} />
-      <Route path="/charts" element={<Gated element={<ChartsPage />} />} />
       <Route path="/portfolio" element={<Gated element={<PortfolioPage />} />} />
       <Route path="/news" element={<Gated element={<NewsPage />} />} />
       <Route path="/compare" element={<Gated element={<ComparePage />} />} />
@@ -81,6 +80,7 @@ function AppRouter() {
       <Route path="/teams" element={<Gated element={<TeamsPage />} />} />
       <Route path="/analysis/:id" element={<Gated element={<MatchAnalysisPage />} />} />
       <Route path="/lion-tickets" element={<Gated element={<LionTicketsPage />} />} />
+      <Route path="/specific-bets" element={<Gated element={<SpecificBetsTopPage />} />} />
       <Route path="/specific-bets/:id" element={<Gated element={<SpecificBetsPage />} />} />
       <Route path="/account" element={<Gated element={<AccountPage />} />} />
       <Route path="/team/:id" element={<Gated element={<TeamPage />} />} />
