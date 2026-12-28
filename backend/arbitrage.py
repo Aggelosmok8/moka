@@ -18,6 +18,10 @@ DEFAULT_STAKE = 100.0
 MIN_MARGIN = 0.004        # below ~0.4% the commission/limits eat it
 MAX_MARGIN = 0.15         # above 15% a price is stale or plain wrong, not a gift
 MAX_ROWS = 30
+MIN_LEG_PROFIT = 0.02     # the backup result must clear the stake by 2%, not just break even
+PLAN_MAX_BETS = 5         # more matches = one loss no longer wipes out the winners
+PLAN_SAMPLES = 400
+MIN_BET = 20.0            # the smallest single bet a suggested capital should allow        # random weight vectors tried on top of the heuristics
 
 # Combinations that cover every possible result exactly once.
 COMBOS = [
@@ -155,14 +159,21 @@ def _covered_play(m: dict, by_pick: dict, stake: float):
     if backup["odds"] <= 1.01:
         return None
 
-    b = stake / backup["odds"]           # backup returns the whole stake back
+    # BOTH covered results must pay, not just the main one: the backup is sized
+    # to clear the whole stake by at least MIN_LEG_PROFIT, and everything left
+    # goes on the main bet. That turns the backup result from a break-even into
+    # a win, so the play is profitable in two of the three results.
+    b = stake * (1 + MIN_LEG_PROFIT) / backup["odds"]
     a = stake - b
     if a <= 0:
         return None
     profit_main = a * main["odds"] - stake
-    if profit_main <= 0:
+    profit_backup = b * backup["odds"] - stake
+    if profit_main <= 0 or profit_backup <= 0:
         return None
-    ev = probs[main_sel] * profit_main + probs[backup_sel] * (b * backup["odds"] - stake) \
+    # If the main bet pays so much better that equalising costs little, keep the
+    # tilt; the check above already guarantees the backup is in profit.
+    ev = probs[main_sel] * profit_main + probs[backup_sel] * profit_backup \
         + probs[lose_sel] * (-stake)
     if ev <= 0:
         return None
@@ -187,50 +198,169 @@ def _covered_play(m: dict, by_pick: dict, stake: float):
             {"selection": main_sel, "label": label(main_sel), "probability": round(probs[main_sel] * 100),
              "profit": round(profit_main, 2)},
             {"selection": backup_sel, "label": label(backup_sel), "probability": round(probs[backup_sel] * 100),
-             "profit": round(b * backup["odds"] - stake, 2)},
+             "profit": round(profit_backup, 2)},
             {"selection": lose_sel, "label": label(lose_sel), "probability": round(probs[lose_sel] * 100),
              "profit": round(-stake, 2), "odds": (lose or {}).get("odds")},
         ],
         "risk": round(probs[lose_sel] * 100),
+        "win_chance": round((probs[main_sel] + probs[backup_sel]) * 100),
         "expected_profit": round(ev, 2),
         "max_profit": round(profit_main, 2),
+        "min_profit": round(profit_backup, 2),
     }
 
 
-def _plan(plays: list, stake: float):
-    """One capital, three matches: every combination of results priced out, so
-    the user can see the best case, the likely case and the worst case."""
+def _scenarios(weights: list, plays: list):
+    """Every combination of results for the chosen matches, with its probability
+    and its profit per 1 unit of capital."""
     import itertools
-    picked = sorted(plays, key=lambda p: -p["expected_profit"])[:3]
-    if len(picked) < 2:
-        return None
-    share = stake
-    capital = stake * len(picked)
-    bets, per_play = [], []
-    for p in picked:
-        f = share / p["total_stake"]
-        legs = [{**l, "stake": round(l["stake"] * f, 2)} for l in p["legs"]]
-        outs = [{**o, "profit": round(o["profit"] * f, 2)} for o in p["outcomes"]]
-        bets.append({"id": p["id"], "match_id": p["match_id"], "home": p["home"], "away": p["away"],
-                     "league": p["league"], "kickoff": p["kickoff"], "stake": round(share, 2),
-                     "legs": legs, "outcomes": outs})
-        per_play.append(outs)
+    legs = [[( (o["probability"] or 0) / 100, o["profit"] / p["total_stake"], o["label"])
+             for o in p["outcomes"]] for p in plays]
+    out = []
+    for combo in itertools.product(*(range(3) for _ in plays)):
+        prob, profit, labels = 1.0, 0.0, []
+        for i, k in enumerate(combo):
+            pr, ratio, label = legs[i][k]
+            prob *= pr
+            profit += weights[i] * ratio
+            labels.append(label)
+        out.append((prob, profit, labels))
+    return out
 
-    scenarios = []
-    for combo in itertools.product(*per_play):
-        prob = 1.0
-        for o in combo:
-            prob *= (o["probability"] or 0) / 100
-        scenarios.append({"profit": round(sum(o["profit"] for o in combo), 2),
-                          "probability": round(prob * 100, 1),
-                          "results": [o["label"] for o in combo]})
-    scenarios.sort(key=lambda s: -s["profit"])
-    profit_chance = round(sum(s["probability"] for s in scenarios if s["profit"] > 0), 1)
-    likely = max(scenarios, key=lambda s: s["probability"])
-    return {"capital": round(capital, 2), "bets": bets,
-            "best": scenarios[0], "likely": likely, "worst": scenarios[-1],
-            "profit_chance": profit_chance,
-            "scenarios": scenarios[:8]}
+
+def _score(weights: list, plays: list):
+    """How good a capital split is: first how often it ends in profit, then how
+    much it makes on average. Maximising the profitable share of outcomes is
+    exactly what "make money in most scenarios" means."""
+    chance, ev = 0.0, 0.0
+    for prob, profit, _ in _scenarios(weights, plays):
+        ev += prob * profit
+        if profit > 0:
+            chance += prob
+    return chance, ev
+
+
+def _normalise(w: list) -> list:
+    t = sum(w) or 1.0
+    return [x / t for x in w]
+
+
+def _tilt_play(p: dict, keep: float = 0.45):
+    """Medium risk: shrink the backup and push the money onto the main bet. The
+    main result pays a lot more, the backup result turns into a small loss
+    instead of a small win, and the worst case is unchanged."""
+    main, backup = p["legs"][0], p["legs"][1]
+    stake = p["total_stake"]
+    b = backup["stake"] * keep
+    a = stake - b
+    profit_main = a * main["odds"] - stake
+    profit_backup = b * backup["odds"] - stake
+    if profit_main <= 0:
+        return None
+    pm = (main.get("probability") or 0) / 100
+    pb = (backup.get("probability") or 0) / 100
+    pl = max(0.0, 1 - pm - pb)
+    ev = pm * profit_main + pb * profit_backup + pl * (-stake)
+    if ev <= 0:
+        return None
+    out = dict(p)
+    out["id"] = f"{p['id']}:medium"
+    out["legs"] = [{**main, "stake": round(a, 2), "returns": round(a * main["odds"], 2)},
+                   {**backup, "stake": round(b, 2), "returns": round(b * backup["odds"], 2)}]
+    out["outcomes"] = [{**p["outcomes"][0], "profit": round(profit_main, 2)},
+                       {**p["outcomes"][1], "profit": round(profit_backup, 2)},
+                       p["outcomes"][2]]
+    out["win_chance"] = round(pm * 100)
+    out["max_profit"] = round(profit_main, 2)
+    out["min_profit"] = round(profit_backup, 2)
+    out["expected_profit"] = round(ev, 2)
+    return out
+
+
+def _plan(plays: list, stake: float, mode: str = "low"):
+    """The capital plan, optimised: which matches to use and how to split the
+    money so the plan is in profit in as many result combinations as possible.
+
+    The maths that drives it: each play wins ~+20% of its own stake and loses
+    100% of it. With one or two matches a single loss wipes out the winners, so
+    spreading over more matches is what actually makes the plan profitable in
+    most scenarios — the optimiser finds both the number of matches and the
+    split, instead of always cutting the capital into equal pieces."""
+    # Low risk ranks the safest plays first and is scored on how OFTEN it wins;
+    # medium risk ranks by upside and is scored on how MUCH it makes.
+    if mode == "medium":
+        candidates = sorted(plays, key=lambda p: (-p["max_profit"], -p["expected_profit"]))[:PLAN_MAX_BETS + 3]
+    else:
+        candidates = sorted(plays, key=lambda p: (-p["win_chance"], -p["expected_profit"]))[:PLAN_MAX_BETS + 3]
+    if len(candidates) < 2:
+        return None
+
+    import random
+    rng = random.Random(7)          # deterministic: the same board gives the same plan
+    best = None
+    for n in range(2, min(PLAN_MAX_BETS, len(candidates)) + 1):
+        picked = candidates[:n]
+        # Heuristic splits: equal, by how safe each play is, by expected profit,
+        # and by safety/return combined. Then a random search around them.
+        heuristics = [
+            [1.0] * n,
+            [p["win_chance"] for p in picked],
+            [max(p["expected_profit"], 0.01) for p in picked],
+            [p["win_chance"] * max(p["expected_profit"], 0.01) for p in picked],
+            [p["win_chance"] / max(100 - p["win_chance"], 1) for p in picked],
+        ]
+        tries = [_normalise(h) for h in heuristics]
+        tries += [_normalise([rng.random() + 0.15 for _ in range(n)]) for _ in range(PLAN_SAMPLES // n)]
+        for w in tries:
+            chance, ev = _score(w, picked)
+            key = (round(ev, 4), round(chance, 4)) if mode == "medium" else (round(chance, 4), round(ev, 4))
+            if best is None or key > best[0]:
+                best = (key, w, picked)
+    if not best:
+        return None
+
+    _key, weights, picked = best
+    chance, ev = _score(weights, picked)
+    # A capital we can actually suggest: enough that every single bet is a
+    # sensible amount at a bookmaker, rounded to something human.
+    # Suggest a capital where even the smallest bet of the plan is an amount a
+    # bookmaker will take, rounded to something human. The user can scale it.
+    min_w = min(weights)
+    capital = max(50.0, round((MIN_BET / max(min_w, 0.05)) / 10) * 10)
+    capital = min(capital, 500.0)
+
+    bets = []
+    for w, p in zip(weights, picked):
+        share = capital * w
+        f = share / p["total_stake"]
+        bets.append({
+            "id": p["id"], "match_id": p["match_id"], "home": p["home"], "away": p["away"],
+            "league": p["league"], "kickoff": p["kickoff"],
+            "stake": round(share, 2), "share": round(w * 100),
+            "win_chance": p["win_chance"], "risk": p["risk"],
+            "legs": [{**leg, "stake": round(leg["stake"] * f, 2)} for leg in p["legs"]],
+            "outcomes": [{**o, "profit": round(o["profit"] * f, 2)} for o in p["outcomes"]],
+        })
+
+    scenarios = sorted(
+        ({"profit": round(profit * capital, 2), "probability": round(prob * 100, 1), "results": labels}
+         for prob, profit, labels in _scenarios(weights, picked)),
+        key=lambda x: -x["profit"])
+    winners = [sc for sc in scenarios if sc["profit"] > 0]
+    return {
+        "mode": mode,
+        "capital": round(capital, 2),
+        "recommended_capital": round(capital, 2),
+        "bets": bets,
+        "best": scenarios[0],
+        "likely": max(scenarios, key=lambda x: x["probability"]),
+        "worst": scenarios[-1],
+        "profit_chance": round(chance * 100, 1),
+        "expected_profit": round(ev * capital, 2),
+        "winning_scenarios": len(winners),
+        "total_scenarios": len(scenarios),
+        "scenarios": scenarios[:10],
+    }
 
 
 async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
@@ -296,7 +426,8 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
     out = {"opportunities": found[:limit], "count": len(found),
            "near_misses": near[:5],
            "covered": covered,
-           "plan": _plan(covered, stake),
+           "plans": {"low": _plan(covered, stake, "low"),
+                     "medium": _plan([t for t in (_tilt_play(p) for p in covered) if t], stake, "medium")},
            "default_stake": stake, "matches_scanned": len(matches),
            "odds_snapshot_at": await stox.snapshot_at(),
            "generated_at": datetime.now(timezone.utc).isoformat()}
@@ -307,6 +438,6 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
 def locked() -> dict:
     """Arbitrage is a Pro feature: a free account sees that the scan ran, never
     which bookmakers or how much to stake."""
-    return {"opportunities": [], "near_misses": [], "covered": [], "plan": None,
+    return {"opportunities": [], "near_misses": [], "covered": [], "plans": {},
             "count": 0, "locked": True, "pro_only": True,
             "default_stake": DEFAULT_STAKE}
