@@ -72,6 +72,25 @@ PANELS = [
 _PANEL_TITLES = {k: (t, s) for k, t, s in PANELS}
 
 
+# Near matches come first: a 92% market three weeks away is useless today, and
+# it will reach the board on its own once its kick-off gets close. Far matches
+# are only used to fill a table that would otherwise be short.
+NEAR_HOURS = 72
+MID_HOURS = 168
+
+
+def _hours_to(kickoff: str) -> float:
+    try:
+        d = datetime.fromisoformat((kickoff or "").replace("Z", "+00:00"))
+    except ValueError:
+        return 10_000.0
+    return (d - datetime.now(timezone.utc)).total_seconds() / 3600
+
+
+def _tier(hours: float) -> int:
+    return 0 if hours <= NEAR_HOURS else 1 if hours <= MID_HOURS else 2
+
+
 def _started(kickoff: str) -> bool:
     if not kickoff:
         return False
@@ -112,6 +131,7 @@ async def build(limit: int = MAX_ROWS) -> dict:
         lam_h, lam_a = pred.get("xg_home") or 0, pred.get("xg_away") or 0
         if lam_h <= 0 or lam_a <= 0:
             continue
+        hours = _hours_to(ko)
         probs = _market_probs(lam_h, lam_a)
         prices = await stox.pick_prices(m["home"]["name"], m["away"]["name"])
         fallback = _best_book(m.get("odds"))
@@ -122,6 +142,7 @@ async def build(limit: int = MAX_ROWS) -> dict:
             odds = pr.get("odds") or 0
             buckets[pick].append({
                 "match_id": m["id"],
+                "hours_to_kickoff": round(hours, 1),
                 "home": m["home"]["name"],
                 "away": m["away"]["name"],
                 "league": m.get("leagueName"),
@@ -136,7 +157,10 @@ async def build(limit: int = MAX_ROWS) -> dict:
 
     panels = []
     for key, title, sub in PANELS:
-        rows = sorted(buckets.get(key, []), key=lambda r: (-r["probability"], r["kickoff"] or ""))[:limit]
+        rows = sorted(
+            buckets.get(key, []),
+            key=lambda r: (_tier(r["hours_to_kickoff"]), -r["probability"], r["kickoff"] or ""),
+        )[:limit]
         if rows:
             panels.append({"key": key, "title": title, "subtitle": sub, "pick": key, "rows": rows})
 
