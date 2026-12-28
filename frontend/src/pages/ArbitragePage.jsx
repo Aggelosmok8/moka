@@ -106,7 +106,7 @@ const Card = ({ o, bankroll, sure }) => {
 };
 
 // Low risk: the main stake on the likeliest result, a smaller backup on the
-// second one so that result hands the money back. Scaled to the user's bankroll.
+// second one sized so that result also pays. Scaled to the user's bankroll.
 const CoveredCard = ({ o, bankroll }) => {
   const f = bankroll / o.total_stake;
   return (
@@ -179,8 +179,11 @@ const PlanCard = ({ plan, bankroll }) => {
           Plan — {plan.bets.length} matches, €{cap.toFixed(2)}
         </h2>
         <p className="text-[11px] text-zinc-400">
-          Spread the capital over the safest plays of the board. You finish in profit in{" "}
-          <span className="text-[#39FF14] font-bold">{plan.profit_chance}%</span> of all outcome combinations.
+          The split is optimised to end in profit as often as possible: you finish ahead in{" "}
+          <span className="text-[#39FF14] font-bold">{plan.profit_chance}%</span> of all result combinations
+          {plan.winning_scenarios ? ` (${plan.winning_scenarios} of ${plan.total_scenarios})` : ""}, for an average of{" "}
+          <span className="text-[#39FF14] font-bold">{plan.expected_profit > 0 ? "+" : ""}€{(plan.expected_profit * f).toFixed(2)}</span>.
+          Each bet already pays on two of its three results.
         </p>
       </header>
 
@@ -191,7 +194,9 @@ const PlanCard = ({ plan, bankroll }) => {
               <Link to={`/analysis/${b.match_id}`} className="text-[12px] font-bold text-white truncate flex-1 hover:text-[#39FF14]">
                 {b.home} vs {b.away}
               </Link>
+              <span className="text-[10px] text-zinc-500 shrink-0">{b.win_chance}% safe</span>
               <span className="text-[12px] font-black font-mono-num text-[#FFD60A]">€{(b.stake * f).toFixed(2)}</span>
+              <span className="text-[10px] text-zinc-600 shrink-0 w-9 text-right">{b.share}%</span>
             </div>
             <div className="text-[10px] text-zinc-500 truncate">
               {b.legs.map((l) => `€${(l.stake * f).toFixed(0)} on ${l.label} @ ${l.odds.toFixed(2)} (${l.bookmaker})`).join(" · ")}
@@ -233,11 +238,18 @@ export default function ArbitragePage() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [bankroll, setBankroll] = useState(100);
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     let on = true;
     fetchArbitrage()
-      .then((d) => on && setData(d))
+      .then((d) => {
+        if (!on) return;
+        setData(d);
+        // Start from the capital the optimiser suggests; the user can change it
+        // at any time and everything rescales.
+        if (!touched && d?.plan?.recommended_capital) setBankroll(d.plan.recommended_capital);
+      })
       .catch(() => on && setErr("Could not scan the odds right now — try again in a moment."));
     return () => { on = false; };
   }, []);
@@ -264,7 +276,7 @@ export default function ArbitragePage() {
         <div className="flex flex-wrap items-end gap-4 mt-6 mb-6">
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">Your total stake (€)</label>
-            <input type="number" min="1" step="10" value={bankroll} onChange={(e) => setBankroll(e.target.value)}
+            <input type="number" min="1" step="10" value={bankroll} onChange={(e) => { setTouched(true); setBankroll(e.target.value); }}
               data-testid="arb-bankroll"
               className="mt-1 w-40 bg-[#161b22] border border-[#30363d] rounded-lg px-3 py-2 text-white font-mono-num focus:outline-none focus:border-[#39FF14]" />
           </div>
@@ -313,7 +325,8 @@ export default function ArbitragePage() {
             </div>
             <p className="text-[11px] text-zinc-500 mb-3 max-w-3xl">
               The main stake goes on the likeliest result and a smaller backup on the second one, sized so that result
-              gives your money back. You only lose if the least likely result lands — the risk is shown on each card.
+              pays too. Two of the three results make money and you only lose if the least likely one lands — the risk
+              is on each card.
             </p>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" data-testid="arb-covered-grid">
               {covered.slice(0, 8).map((o) => <CoveredCard key={o.id} o={o} bankroll={amount} />)}
