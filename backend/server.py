@@ -521,8 +521,9 @@ async def arbitrage_board(user=Depends(current_user_optional)):
     import arbitrage as arb
     import entitlements as ent
 
-    out = await arb.build()
-    return out if ent.is_pro(user) else arb.limit_free(out)
+    if not ent.is_pro(user):
+        return arb.locked()
+    return await arb.build()
 
 
 @api_router.get("/specific-bets/top")
@@ -533,8 +534,9 @@ async def specific_bets_top(user=Depends(current_user_optional)):
     import entitlements as ent
     import specific_bets_top as sbt
 
-    out = await sbt.build()
-    return out if ent.is_pro(user) else sbt.limit_free(out)
+    if not ent.is_pro(user):
+        return sbt.locked()
+    return await sbt.build()
 
 
 
