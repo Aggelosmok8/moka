@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Flame, BarChart3, Search, Tag, User, LineChart, Wallet, Target, Dribbble, Ticket, Menu, X, Newspaper, GitCompare } from "lucide-react";
+import { Flame, BarChart3, Search, Tag, User, LineChart, Wallet, Target, Scale, Dribbble, Ticket, Menu, X, Newspaper, GitCompare } from "lucide-react";
 import LiveStatusPill from "./LiveStatusPill";
 import SearchPalette from "./SearchPalette";
 import UserMenu from "./UserMenu";
@@ -38,6 +38,7 @@ const NAV_ITEMS = [
   { to: "/lion-tickets", label: "LION Tickets", icon: Ticket, testId: "nav-lion-tickets", isActive: (p) => p.startsWith("/lion-tickets") },
   { to: "/sports", label: "Sports", icon: Dribbble, testId: "nav-sports", isActive: (p) => p.startsWith("/sports") },
   { to: "/specific-bets", label: "Specific Bets", icon: Target, testId: "nav-specific-bets", isActive: (p) => p === "/specific-bets" },
+  { to: "/arbitrage", label: "Arbitrage", icon: Scale, testId: "nav-arbitrage", isActive: (p) => p.startsWith("/arbitrage") },
   { to: "/portfolio", label: "Portfolio", icon: Wallet, testId: "nav-portfolio", isActive: (p) => p.startsWith("/portfolio"), badge: "pending" },
   { to: "/news", label: "News", icon: Newspaper, testId: "nav-news", isActive: (p) => p.startsWith("/news") },
   { to: "/pricing", label: "Pricing", icon: Tag, testId: "nav-pricing", isActive: (p) => p.startsWith("/pricing") },

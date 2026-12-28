@@ -30,6 +30,7 @@ import ComparePage from "./pages/ComparePage";
 import SignInPage from "./pages/SignInPage";
 import SpecificBetsPage from "./pages/SpecificBetsPage";
 import SpecificBetsTopPage from "./pages/SpecificBetsTopPage";
+import ArbitragePage from "./pages/ArbitragePage";
 import LionTicketsPage from "./pages/LionTicketsPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import SlipFab from "./components/SlipFab";
@@ -81,6 +82,7 @@ function AppRouter() {
       <Route path="/analysis/:id" element={<Gated element={<MatchAnalysisPage />} />} />
       <Route path="/lion-tickets" element={<Gated element={<LionTicketsPage />} />} />
       <Route path="/specific-bets" element={<Gated element={<SpecificBetsTopPage />} />} />
+      <Route path="/arbitrage" element={<Gated element={<ArbitragePage />} />} />
       <Route path="/specific-bets/:id" element={<Gated element={<SpecificBetsPage />} />} />
       <Route path="/account" element={<Gated element={<AccountPage />} />} />
       <Route path="/team/:id" element={<Gated element={<TeamPage />} />} />

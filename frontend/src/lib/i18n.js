@@ -25,6 +25,7 @@ export const NAV = {
   Teams: "Ομάδες",
   Sports: "Αθλήματα",
   "Specific Bets": "Ειδικά Στοιχήματα",
+  Arbitrage: "Arbitrage",
   Portfolio: "Χαρτοφυλάκιο",
   News: "Ειδήσεις",
   Pricing: "Τιμές",

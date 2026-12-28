@@ -513,6 +513,18 @@ async def match_odds(match_id: str, user=Depends(current_user_optional)):
     }
 
 
+@api_router.get("/arbitrage")
+async def arbitrage_board(user=Depends(current_user_optional)):
+    """Surebets: outcome combinations that cover every result for less than they
+    pay back, across different bookmakers. Cached snapshots only — no provider
+    call."""
+    import arbitrage as arb
+    import entitlements as ent
+
+    out = await arb.build()
+    return out if ent.is_pro(user) else arb.limit_free(out)
+
+
 @api_router.get("/specific-bets/top")
 async def specific_bets_top(user=Depends(current_user_optional)):
     """Every market as its own table, with the matches most likely to land it.
