@@ -176,14 +176,18 @@ const PlanCard = ({ plan, bankroll }) => {
     <article className="bg-[#161b22] border border-[#39FF14]/30 rounded-xl overflow-hidden" data-testid="arb-plan">
       <header className="px-4 py-3 border-b border-white/5">
         <h2 className="font-display font-black uppercase tracking-wide text-lg text-white">
-          Plan — {plan.bets.length} matches, €{cap.toFixed(2)}
+          {plan.mode === "medium" ? "Medium risk" : "Low risk"} plan — {plan.bets.length} matches, €{cap.toFixed(2)}
         </h2>
         <p className="text-[11px] text-zinc-400">
-          The split is optimised to end in profit as often as possible: you finish ahead in{" "}
+          {plan.mode === "medium"
+            ? "The split is optimised for the biggest average return: you finish ahead in "
+            : "The split is optimised to end in profit as often as possible: you finish ahead in "}
           <span className="text-[#39FF14] font-bold">{plan.profit_chance}%</span> of all result combinations
           {plan.winning_scenarios ? ` (${plan.winning_scenarios} of ${plan.total_scenarios})` : ""}, for an average of{" "}
           <span className="text-[#39FF14] font-bold">{plan.expected_profit > 0 ? "+" : ""}€{(plan.expected_profit * f).toFixed(2)}</span>.
-          Each bet already pays on two of its three results.
+          {plan.mode === "medium"
+            ? " Most of the money sits on the likeliest result, so the backup only softens the fall."
+            : " Each bet already pays on two of its three results."}
         </p>
       </header>
 
@@ -239,6 +243,7 @@ export default function ArbitragePage() {
   const [err, setErr] = useState("");
   const [bankroll, setBankroll] = useState(100);
   const [touched, setTouched] = useState(false);
+  const [planMode, setPlanMode] = useState("low");
 
   useEffect(() => {
     let on = true;
@@ -248,7 +253,8 @@ export default function ArbitragePage() {
         setData(d);
         // Start from the capital the optimiser suggests; the user can change it
         // at any time and everything rescales.
-        if (!touched && d?.plan?.recommended_capital) setBankroll(d.plan.recommended_capital);
+        const first = d?.plans?.low || d?.plans?.medium;
+        if (!touched && first?.recommended_capital) setBankroll(first.recommended_capital);
       })
       .catch(() => on && setErr("Could not scan the odds right now — try again in a moment."));
     return () => { on = false; };
@@ -257,6 +263,8 @@ export default function ArbitragePage() {
   const sure = data?.opportunities || [];
   const near = data?.near_misses || [];
   const covered = data?.covered || [];
+  const plans = data?.plans || {};
+  const plan = plans[planMode] || plans.low || plans.medium || null;
   const amount = Number(bankroll) > 0 ? Number(bankroll) : 100;
 
   return (
@@ -334,12 +342,30 @@ export default function ArbitragePage() {
           </>
         )}
 
-        {data?.plan && (
+        {plan && (
           <div className="mt-8">
-            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#39FF14] mb-2">
-              <Scale className="w-4 h-4" /> Capital plan
+            <div className="flex flex-wrap items-center gap-3 mb-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#39FF14]">
+                <Scale className="w-4 h-4" /> Capital plan
+              </div>
+              <div className="flex items-center gap-1 bg-white/5 rounded-full p-1">
+                {[["low", "Low risk"], ["medium", "Medium risk"]].map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setPlanMode(k)} disabled={!plans[k]}
+                    data-testid={`arb-plan-mode-${k}`}
+                    className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider transition ${
+                      planMode === k ? "bg-[#39FF14] text-black"
+                        : plans[k] ? "text-zinc-300 hover:bg-white/10" : "text-zinc-600 cursor-not-allowed"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-zinc-500">
+                {planMode === "medium"
+                  ? "More on the likeliest result: bigger win, it lands less often."
+                  : "Every bet pays on two of its three results: smaller win, far more often."}
+              </span>
             </div>
-            <PlanCard plan={data.plan} bankroll={amount} />
+            <PlanCard plan={plan} bankroll={amount} />
           </div>
         )}
 

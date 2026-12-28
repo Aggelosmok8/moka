@@ -91,3 +91,24 @@ def test_every_result_combination_is_priced_and_probabilities_close():
 
 def test_a_single_play_is_not_a_plan():
     assert arb._plan([_play("p1", 85, 25, 2)], 100) is None
+
+
+def test_medium_risk_trades_hit_rate_for_a_bigger_win():
+    plays = [_play("p1", 85, 25, 2), _play("p2", 70, 40, 2), _play("p3", 75, 30, 2)]
+    low = arb._plan(plays, 100, "low")
+    tilted = [t for t in (arb._tilt_play(p) for p in plays) if t]
+    medium = arb._plan(tilted, 100, "medium")
+    assert low and medium
+    assert medium["best"]["profit"] > low["best"]["profit"]
+    assert medium["profit_chance"] <= low["profit_chance"]
+    assert low["mode"] == "low" and medium["mode"] == "medium"
+
+
+def test_tilting_moves_money_from_the_backup_to_the_main_bet():
+    p = _play("p1", 85, 25, 2)
+    t = arb._tilt_play(p)
+    assert t["legs"][1]["stake"] < p["legs"][1]["stake"]
+    assert t["legs"][0]["stake"] > p["legs"][0]["stake"]
+    assert t["max_profit"] > p["outcomes"][0]["profit"]      # main pays more
+    assert t["outcomes"][1]["profit"] < 0                    # backup now softens a loss
+    assert t["outcomes"][2]["profit"] == p["outcomes"][2]["profit"]   # worst case unchanged

@@ -245,7 +245,39 @@ def _normalise(w: list) -> list:
     return [x / t for x in w]
 
 
-def _plan(plays: list, stake: float):
+def _tilt_play(p: dict, keep: float = 0.45):
+    """Medium risk: shrink the backup and push the money onto the main bet. The
+    main result pays a lot more, the backup result turns into a small loss
+    instead of a small win, and the worst case is unchanged."""
+    main, backup = p["legs"][0], p["legs"][1]
+    stake = p["total_stake"]
+    b = backup["stake"] * keep
+    a = stake - b
+    profit_main = a * main["odds"] - stake
+    profit_backup = b * backup["odds"] - stake
+    if profit_main <= 0:
+        return None
+    pm = (main.get("probability") or 0) / 100
+    pb = (backup.get("probability") or 0) / 100
+    pl = max(0.0, 1 - pm - pb)
+    ev = pm * profit_main + pb * profit_backup + pl * (-stake)
+    if ev <= 0:
+        return None
+    out = dict(p)
+    out["id"] = f"{p['id']}:medium"
+    out["legs"] = [{**main, "stake": round(a, 2), "returns": round(a * main["odds"], 2)},
+                   {**backup, "stake": round(b, 2), "returns": round(b * backup["odds"], 2)}]
+    out["outcomes"] = [{**p["outcomes"][0], "profit": round(profit_main, 2)},
+                       {**p["outcomes"][1], "profit": round(profit_backup, 2)},
+                       p["outcomes"][2]]
+    out["win_chance"] = round(pm * 100)
+    out["max_profit"] = round(profit_main, 2)
+    out["min_profit"] = round(profit_backup, 2)
+    out["expected_profit"] = round(ev, 2)
+    return out
+
+
+def _plan(plays: list, stake: float, mode: str = "low"):
     """The capital plan, optimised: which matches to use and how to split the
     money so the plan is in profit in as many result combinations as possible.
 
@@ -254,7 +286,12 @@ def _plan(plays: list, stake: float):
     spreading over more matches is what actually makes the plan profitable in
     most scenarios — the optimiser finds both the number of matches and the
     split, instead of always cutting the capital into equal pieces."""
-    candidates = sorted(plays, key=lambda p: (-p["win_chance"], -p["expected_profit"]))[:PLAN_MAX_BETS + 3]
+    # Low risk ranks the safest plays first and is scored on how OFTEN it wins;
+    # medium risk ranks by upside and is scored on how MUCH it makes.
+    if mode == "medium":
+        candidates = sorted(plays, key=lambda p: (-p["max_profit"], -p["expected_profit"]))[:PLAN_MAX_BETS + 3]
+    else:
+        candidates = sorted(plays, key=lambda p: (-p["win_chance"], -p["expected_profit"]))[:PLAN_MAX_BETS + 3]
     if len(candidates) < 2:
         return None
 
@@ -276,13 +313,14 @@ def _plan(plays: list, stake: float):
         tries += [_normalise([rng.random() + 0.15 for _ in range(n)]) for _ in range(PLAN_SAMPLES // n)]
         for w in tries:
             chance, ev = _score(w, picked)
-            key = (round(chance, 4), round(ev, 4))
+            key = (round(ev, 4), round(chance, 4)) if mode == "medium" else (round(chance, 4), round(ev, 4))
             if best is None or key > best[0]:
                 best = (key, w, picked)
     if not best:
         return None
 
-    (chance, ev), weights, picked = best
+    _key, weights, picked = best
+    chance, ev = _score(weights, picked)
     # A capital we can actually suggest: enough that every single bet is a
     # sensible amount at a bookmaker, rounded to something human.
     # Suggest a capital where even the smallest bet of the plan is an amount a
@@ -310,6 +348,7 @@ def _plan(plays: list, stake: float):
         key=lambda x: -x["profit"])
     winners = [sc for sc in scenarios if sc["profit"] > 0]
     return {
+        "mode": mode,
         "capital": round(capital, 2),
         "recommended_capital": round(capital, 2),
         "bets": bets,
@@ -387,7 +426,8 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
     out = {"opportunities": found[:limit], "count": len(found),
            "near_misses": near[:5],
            "covered": covered,
-           "plan": _plan(covered, stake),
+           "plans": {"low": _plan(covered, stake, "low"),
+                     "medium": _plan([t for t in (_tilt_play(p) for p in covered) if t], stake, "medium")},
            "default_stake": stake, "matches_scanned": len(matches),
            "odds_snapshot_at": await stox.snapshot_at(),
            "generated_at": datetime.now(timezone.utc).isoformat()}
@@ -398,6 +438,6 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
 def locked() -> dict:
     """Arbitrage is a Pro feature: a free account sees that the scan ran, never
     which bookmakers or how much to stake."""
-    return {"opportunities": [], "near_misses": [], "covered": [], "plan": None,
+    return {"opportunities": [], "near_misses": [], "covered": [], "plans": {},
             "count": 0, "locked": True, "pro_only": True,
             "default_stake": DEFAULT_STAKE}

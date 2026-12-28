@@ -1795,3 +1795,10 @@ Pending fix round 2 (verified in preview):
 - It also suggests the starting capital (`recommended_capital`): the smallest bet of the plan stays at least `MIN_BET` (EUR 20), rounded to tens and capped at EUR 500. The page prefills the bankroll box with it and the user can still change it — everything rescales client-side.
 - Plan output adds `expected_profit`, `winning_scenarios`/`total_scenarios`, per-bet `share` and `win_chance`, and the 10 best scenarios.
 - Tests: `backend/tests/test_arbitrage.py` now 8 — the optimised split never scores worse than an equal split, the suggested capital keeps every bet usable and the stakes add up, every one of 3^n combinations is priced with probabilities summing to 1, and a single play is not a plan.
+
+## 2026-12-28 — Arbitrage plan: Low risk + Medium risk
+- `/api/arbitrage` now returns `plans: {low, medium}` (the single `plan` key is gone; the locked payload returns `plans: {}`).
+- **Low risk**: candidates ranked by `win_chance`, split scored on how OFTEN it ends in profit (then average profit). Every bet pays on two of its three results.
+- **Medium risk**: `_tilt_play()` shrinks the backup to 45% and pushes the rest onto the main bet (main pays much more, the backup becomes a small loss, the worst case is unchanged); candidates ranked by upside and the split scored on average profit first. Live example on the same board: low = 80.6% profit chance, +EUR 1.87 average, best +EUR 28.32; medium = 57.6% chance, +EUR 11.23 average, best +EUR 92.65.
+- Frontend: a Low risk / Medium risk toggle above the plan card (`arb-plan-mode-low|medium`), mode-aware copy, each mode keeping its own optimised split, suggested capital and full scenario table. The bankroll box still drives everything.
+- Tests: 10 in `backend/tests/test_arbitrage.py` (+ medium beats low on best case while never beating it on hit rate, and tilting moves money from backup to main without touching the worst case).
