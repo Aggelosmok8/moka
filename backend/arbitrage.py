@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 import apifootball as af
 import rapid_books as stox
+from src.services.probability_engine import full_prediction
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,122 @@ def _solve(legs: list, stake: float = DEFAULT_STAKE) -> dict:
             "margin": round((1 / inv - 1) * 100, 2)}
 
 
+def _best(by_pick: dict, sel: str):
+    books = by_pick.get(sel) or {}
+    if not books:
+        return None
+    book, price = max(books.items(), key=lambda kv: kv[1])
+    return {"selection": sel, "bookmaker": book, "odds": price}
+
+
+def _covered_play(m: dict, by_pick: dict, stake: float):
+    """Low risk, not no risk: the main stake goes on the likeliest result and a
+    smaller backup on the second likeliest, sized so that if the backup lands you
+    get your money back. You only lose if the LEAST likely result happens."""
+    best = {k: _best(by_pick, k) for k in ("home", "draw", "away")}
+    if not all(best.values()):
+        return None
+    # How likely each result is according to the BOOKMAKERS (margin removed) —
+    # that is what sizes the risk. The model only decides whether the main bet is
+    # worth backing at all, so an over-confident model cannot invent a "safe" bet.
+    inv = {k: 1 / v["odds"] for k, v in best.items()}
+    tot = sum(inv.values())
+    market = {k: v / tot for k, v in inv.items()}
+    try:
+        pred = full_prediction(m["home"], m["away"])
+    except Exception:
+        return None
+    model = {"home": pred.get("home") or 0, "draw": pred.get("draw") or 0, "away": pred.get("away") or 0}
+    probs = {k: (market[k] + model.get(k, 0)) / 2 for k in market}
+
+    order = sorted(market, key=lambda k: -market[k])
+    main_sel, backup_sel, lose_sel = order
+    # The uncovered result must be genuinely unlikely in the market's eyes, and
+    # the model has to rate the main bet higher than its price implies.
+    if market[lose_sel] > 0.25 or model.get(main_sel, 0) <= market[main_sel]:
+        return None
+    main, backup, lose = best[main_sel], best[backup_sel], best[lose_sel]
+    if backup["odds"] <= 1.01:
+        return None
+
+    b = stake / backup["odds"]           # backup returns the whole stake back
+    a = stake - b
+    if a <= 0:
+        return None
+    profit_main = a * main["odds"] - stake
+    if profit_main <= 0:
+        return None
+    ev = probs[main_sel] * profit_main + probs[backup_sel] * (b * backup["odds"] - stake) \
+        + probs[lose_sel] * (-stake)
+    if ev <= 0:
+        return None
+
+    label = lambda sel: LABELS.get(sel, sel).format(home=m["home"]["name"], away=m["away"]["name"])  # noqa: E731
+    return {
+        "id": f"{m['id']}:covered",
+        "match_id": m["id"], "home": m["home"]["name"], "away": m["away"]["name"],
+        "league": m.get("leagueName"), "kickoff": m.get("commence_time"),
+        "market_title": "Main bet + backup",
+        "total_stake": round(stake, 2),
+        "legs": [
+            {**main, "label": label(main_sel), "role": "main",
+             "stake": round(a, 2), "returns": round(a * main["odds"], 2),
+             "probability": round(probs[main_sel] * 100)},
+            {**backup, "label": label(backup_sel), "role": "backup",
+             "stake": round(b, 2), "returns": round(b * backup["odds"], 2),
+             "probability": round(probs[backup_sel] * 100)},
+        ],
+        # What you walk away with for EVERY possible result of the match.
+        "outcomes": [
+            {"selection": main_sel, "label": label(main_sel), "probability": round(probs[main_sel] * 100),
+             "profit": round(profit_main, 2)},
+            {"selection": backup_sel, "label": label(backup_sel), "probability": round(probs[backup_sel] * 100),
+             "profit": round(b * backup["odds"] - stake, 2)},
+            {"selection": lose_sel, "label": label(lose_sel), "probability": round(probs[lose_sel] * 100),
+             "profit": round(-stake, 2), "odds": (lose or {}).get("odds")},
+        ],
+        "risk": round(probs[lose_sel] * 100),
+        "expected_profit": round(ev, 2),
+        "max_profit": round(profit_main, 2),
+    }
+
+
+def _plan(plays: list, stake: float):
+    """One capital, three matches: every combination of results priced out, so
+    the user can see the best case, the likely case and the worst case."""
+    import itertools
+    picked = sorted(plays, key=lambda p: -p["expected_profit"])[:3]
+    if len(picked) < 2:
+        return None
+    share = stake
+    capital = stake * len(picked)
+    bets, per_play = [], []
+    for p in picked:
+        f = share / p["total_stake"]
+        legs = [{**l, "stake": round(l["stake"] * f, 2)} for l in p["legs"]]
+        outs = [{**o, "profit": round(o["profit"] * f, 2)} for o in p["outcomes"]]
+        bets.append({"id": p["id"], "match_id": p["match_id"], "home": p["home"], "away": p["away"],
+                     "league": p["league"], "kickoff": p["kickoff"], "stake": round(share, 2),
+                     "legs": legs, "outcomes": outs})
+        per_play.append(outs)
+
+    scenarios = []
+    for combo in itertools.product(*per_play):
+        prob = 1.0
+        for o in combo:
+            prob *= (o["probability"] or 0) / 100
+        scenarios.append({"profit": round(sum(o["profit"] for o in combo), 2),
+                          "probability": round(prob * 100, 1),
+                          "results": [o["label"] for o in combo]})
+    scenarios.sort(key=lambda s: -s["profit"])
+    profit_chance = round(sum(s["probability"] for s in scenarios if s["profit"] > 0), 1)
+    likely = max(scenarios, key=lambda s: s["probability"])
+    return {"capital": round(capital, 2), "bets": bets,
+            "best": scenarios[0], "likely": likely, "worst": scenarios[-1],
+            "profit_chance": profit_chance,
+            "scenarios": scenarios[:8]}
+
+
 async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
     ck = f"arb_{limit}_{stake:g}"
     hit = af._c_get(ck)
@@ -124,12 +241,15 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
 
     import live_values as lv
     matches = await lv.build_live_matches()
-    found, near = [], []
+    found, near, covered = [], [], []
     for m in matches:
         if _started(m.get("commence_time")):
             continue
         prices = await stox.pick_prices(m["home"]["name"], m["away"]["name"])
         by_pick = _book_prices(m, prices)
+        play = _covered_play(m, by_pick, stake)
+        if play:
+            covered.append(play)
         for key, combo in COMBOS:
             legs = _legs_for(combo, by_pick)
             if not legs:
@@ -172,8 +292,11 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
 
     found = _dedupe(found)
     near = _dedupe(near)
+    covered = sorted(covered, key=lambda r: -r["expected_profit"])[:limit]
     out = {"opportunities": found[:limit], "count": len(found),
            "near_misses": near[:5],
+           "covered": covered,
+           "plan": _plan(covered, stake),
            "default_stake": stake, "matches_scanned": len(matches),
            "odds_snapshot_at": await stox.snapshot_at(),
            "generated_at": datetime.now(timezone.utc).isoformat()}
@@ -181,8 +304,9 @@ async def build(limit: int = MAX_ROWS, stake: float = DEFAULT_STAKE) -> dict:
     return out
 
 
-def limit_free(out: dict, rows: int = 1) -> dict:
-    kept = (out.get("opportunities") or [])[:rows]
-    return {**out, "opportunities": kept, "near_misses": (out.get("near_misses") or [])[:2],
-            "locked": True,
-            "locked_count": max(0, len(out.get("opportunities") or []) - rows)}
+def locked() -> dict:
+    """Arbitrage is a Pro feature: a free account sees that the scan ran, never
+    which bookmakers or how much to stake."""
+    return {"opportunities": [], "near_misses": [], "covered": [], "plan": None,
+            "count": 0, "locked": True, "pro_only": True,
+            "default_stake": DEFAULT_STAKE}

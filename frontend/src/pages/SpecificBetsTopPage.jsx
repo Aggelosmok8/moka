@@ -108,7 +108,19 @@ export default function SpecificBetsTopPage() {
           </div>
         )}
 
-        {data && panels.length === 0 && !err && (
+        {data?.pro_only && (
+          <div className="bg-[#161b22] border border-[#39FF14]/30 rounded-xl p-8 text-center" data-testid="sbt-locked">
+            <Lock className="w-7 h-7 text-[#39FF14] mx-auto mb-3" />
+            <h2 className="font-display font-black uppercase text-xl text-white">Specific Bets is a Pro feature</h2>
+            <p className="text-sm text-zinc-400 mt-2 max-w-xl mx-auto">
+              {data.total_panels} market tables — both teams to score, goal lines, cards, corners, team goals, double
+              chance and the result — each with the matches most likely to land it, their price and the bookmaker.
+            </p>
+            <div className="mt-5"><UpgradeButton /></div>
+          </div>
+        )}
+
+        {data && !data.pro_only && panels.length === 0 && !err && (
           <div className="text-center py-16 text-zinc-400" data-testid="sbt-empty">
             No market is strong enough to list right now — check back closer to kick-off.
           </div>
@@ -120,7 +132,7 @@ export default function SpecificBetsTopPage() {
           </div>
         )}
 
-        {data?.locked && (
+        {data?.locked && !data.pro_only && (
           <div className="mt-6 flex flex-col items-center gap-2 text-center" data-testid="sbt-upgrade">
             <div className="flex items-center gap-1.5 text-zinc-300 text-sm font-semibold">
               <Lock className="w-4 h-4" />

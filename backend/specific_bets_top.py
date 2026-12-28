@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 import apifootball as af
 import rapid_books as stox
+import specific_bets as sb
 from src.services.probability_engine import full_prediction
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,12 @@ CACHE_TTL = 20 * 60
 MAX_ROWS = 10
 MIN_PROB = 0.50          # "most likely to happen" — never a coin flip or worse
 MAX_GRID = 9
+# Corners/cards/fouls do not come from the match snapshot: each team needs its
+# own statistics (cards = 1 request, corners/fouls = 4). We therefore use what
+# is ALREADY cached and top it up with a hard budget per rebuild, nearest
+# kick-off first, so these tables fill up without burning the provider quota.
+STATS_BUDGET = 12
+FIXTURE_STATS_BUDGET = 4
 
 
 def _pmf(k: int, lam: float) -> float:
@@ -53,6 +60,53 @@ def _market_probs(lam_h: float, lam_a: float) -> dict:
     }
 
 
+def _cached(key):
+    return af._c_get(key)
+
+
+async def _extra_markets(m: dict, budget: dict) -> dict:
+    """Cards / corners / fouls probabilities for one match, from team stats."""
+    slug = m.get("leagueId")
+    c = af.CATALOG.get(slug) or {}
+    lid, season = c.get("league_id"), af.season_for(slug)
+    hid, aid = m.get("home_id"), m.get("away_id")
+    if not (lid and hid and aid):
+        return {}
+    out = {}
+
+    hs = _cached(f"sb_ts_{hid}_{lid}_{season}")
+    as_ = _cached(f"sb_ts_{aid}_{lid}_{season}")
+    if (hs is None or as_ is None) and budget["stats"] > 0:
+        budget["stats"] -= 1
+        hs = await sb._stats_for(hid, lid, season)
+        as_ = await sb._stats_for(aid, lid, season)
+    if hs and as_ and hs.get("cards_per_game") and as_.get("cards_per_game"):
+        lam_c = hs["cards_per_game"] + as_["cards_per_game"]
+        for ln in (3.5, 4.5, 5.5):
+            out[f"cards_over_{ln:g}"] = sb._p_over(ln, lam_c)
+            out[f"cards_under_{ln:g}"] = 1 - sb._p_over(ln, lam_c)
+
+    hc = _cached(f"sb_fxstats_{hid}")
+    ac = _cached(f"sb_fxstats_{aid}")
+    if (hc is None or ac is None) and budget["fixtures"] > 0:
+        budget["fixtures"] -= 1
+        hc = await sb._fixture_stats(hid)
+        ac = await sb._fixture_stats(aid)
+    if hc and ac:
+        lam_corn = ((hc["corners"] + ac["corners_against"]) / 2
+                    + (ac["corners"] + hc["corners_against"]) / 2)
+        if lam_corn > 0:
+            for ln in (8.5, 9.5, 10.5, 11.5):
+                out[f"corners_over_{ln:g}"] = sb._p_over(ln, lam_corn)
+                out[f"corners_under_{ln:g}"] = 1 - sb._p_over(ln, lam_corn)
+        lam_f = (hc.get("fouls") or 0) + (ac.get("fouls") or 0)
+        if lam_f > 0:
+            for ln in (19.5, 21.5, 23.5):
+                out[f"fouls_over_{ln:g}"] = sb._p_over(ln, lam_f)
+                out[f"fouls_under_{ln:g}"] = 1 - sb._p_over(ln, lam_f)
+    return out
+
+
 # The panels ("pinakakia") shown on the Specific Bets tab, in display order.
 PANELS = [
     ("btts_yes",      "Both Teams To Score", "Both teams score"),
@@ -68,6 +122,13 @@ PANELS = [
     ("away_or_draw",  "Away Or Draw (X2)",   "The away side does not lose"),
     ("home",          "Home Win",            "The home side wins"),
     ("away",          "Away Win",            "The away side wins"),
+    ("cards_over_3.5",    "Over 3.5 Cards",     "A card-heavy referee night"),
+    ("cards_over_4.5",    "Over 4.5 Cards",     "5+ cards in the match"),
+    ("cards_under_4.5",   "Under 4.5 Cards",    "A quiet afternoon for the referee"),
+    ("corners_over_8.5",  "Over 8.5 Corners",   "9+ corners in the match"),
+    ("corners_over_9.5",  "Over 9.5 Corners",   "10+ corners in the match"),
+    ("corners_under_9.5", "Under 9.5 Corners",  "9 corners or fewer"),
+    ("fouls_over_21.5",   "Over 21.5 Fouls",    "A scrappy, stop-start game"),
 ]
 _PANEL_TITLES = {k: (t, s) for k, t, s in PANELS}
 
@@ -117,8 +178,9 @@ async def build(limit: int = MAX_ROWS) -> dict:
 
     import live_values as lv
     matches = await lv.build_live_matches()
+    budget = {"stats": STATS_BUDGET, "fixtures": FIXTURE_STATS_BUDGET}
     buckets = defaultdict(list)
-    for m in matches:
+    for m in sorted(matches, key=lambda x: x.get("commence_time") or ""):
         if (m.get("sport") or "football") != "football":
             continue
         ko = m.get("commence_time")
@@ -133,6 +195,8 @@ async def build(limit: int = MAX_ROWS) -> dict:
             continue
         hours = _hours_to(ko)
         probs = _market_probs(lam_h, lam_a)
+        if _tier(hours) == 0:          # only the matches the board actually shows
+            probs.update(await _extra_markets(m, budget))
         prices = await stox.pick_prices(m["home"]["name"], m["away"]["name"])
         fallback = _best_book(m.get("odds"))
         for pick, p in probs.items():
@@ -170,8 +234,8 @@ async def build(limit: int = MAX_ROWS) -> dict:
     return out
 
 
-def limit_free(out: dict, panels: int = 3, rows: int = 3) -> dict:
-    """Free accounts see the first few panels in full-ish; Pro sees everything."""
-    kept = [{**p, "rows": p["rows"][:rows]} for p in (out.get("panels") or [])[:panels]]
-    return {**out, "panels": kept, "locked": True,
-            "locked_panels": max(0, len(out.get("panels") or []) - panels)}
+def locked() -> dict:
+    """The Specific Bets board is a Pro feature: a free account gets the shape of
+    the answer (how many tables exist) but none of the picks."""
+    return {"panels": [], "locked": True, "pro_only": True,
+            "total_panels": len(PANELS)}
